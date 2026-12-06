@@ -46,6 +46,19 @@ nfpms:
     bindir: /usr/local/bin
     ids:
       - envsecrets
+  - id: envsecrets-arch
+    package_name: envsecrets
+    file_name_template: "{{ .ConventionalFileName }}"
+    vendor: charliek
+    homepage: "https://github.com/charliek/envsecrets"
+    maintainer: "Charlie Knudsen <charlie.knudsen@gmail.com>"
+    description: "CLI tool for managing encrypted environment files using GCS and age encryption"
+    license: MIT
+    formats:
+      - archlinux
+    bindir: /usr/bin
+    ids:
+      - envsecrets
 
 brews:
   - name: envsecrets
