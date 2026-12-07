@@ -2,6 +2,12 @@ package storage
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,6 +18,100 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/api/option"
 )
+
+func TestValidateGCSCredentials(t *testing.T) {
+	tests := []struct {
+		name    string
+		input   string
+		want    option.CredentialsType
+		wantErr string
+	}{
+		{"service account", `{"type":"service_account"}`, option.ServiceAccount, ""},
+		{"authorized user", `{"type":"authorized_user"}`, option.AuthorizedUser, ""},
+		{"external account", `{"type":"external_account"}`, option.ExternalAccount, ""},
+		{"impersonated", `{"type":"impersonated_service_account"}`, option.ImpersonatedServiceAccount, ""},
+		{"unsupported type", `{"type":"gdch_service_account"}`, "", "unsupported credential type"},
+		{"missing type", `{"client_email":"x@example.com"}`, "", "missing 'type'"},
+		{"non-string type", `{"type":42}`, "", "missing 'type'"},
+		{"invalid json", `{not json`, "", "not valid JSON"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := validateGCSCredentials([]byte(tt.input))
+			if tt.wantErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tt.wantErr)
+				assert.Empty(t, got)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// testServiceAccountJSON builds a syntactically valid service account key
+// with a freshly generated RSA key, so the client can parse it offline.
+func testServiceAccountJSON(t *testing.T) []byte {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	require.NoError(t, err)
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
+
+	b, err := json.Marshal(map[string]string{
+		"type":           "service_account",
+		"project_id":     "envsecrets-test",
+		"private_key_id": "test-key-id",
+		"private_key":    string(keyPEM),
+		"client_email":   "envsecrets-test@envsecrets-test.iam.gserviceaccount.com",
+		"client_id":      "123456789",
+		"token_uri":      "https://oauth2.googleapis.com/token",
+	})
+	require.NoError(t, err)
+	return b
+}
+
+func TestNewGCSStorage_Credentials(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("service account credentials build a client", func(t *testing.T) {
+		creds := base64.StdEncoding.EncodeToString(testServiceAccountJSON(t))
+		s, err := NewGCSStorage(ctx, "bucket", creds)
+		require.NoError(t, err)
+		require.NotNil(t, s)
+		assert.NoError(t, s.Close())
+	})
+
+	t.Run("authorized user credentials build a client", func(t *testing.T) {
+		b, err := json.Marshal(map[string]string{
+			"type":          "authorized_user",
+			"client_id":     "id.apps.googleusercontent.com",
+			"client_secret": "secret",
+			"refresh_token": "refresh",
+		})
+		require.NoError(t, err)
+		s, err := NewGCSStorage(ctx, "bucket", base64.StdEncoding.EncodeToString(b))
+		require.NoError(t, err)
+		require.NotNil(t, s)
+		assert.NoError(t, s.Close())
+	})
+
+	t.Run("invalid base64 is rejected", func(t *testing.T) {
+		_, err := NewGCSStorage(ctx, "bucket", "!!!not-base64!!!")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed to decode credentials")
+	})
+
+	t.Run("unsupported type is rejected before the client", func(t *testing.T) {
+		creds := base64.StdEncoding.EncodeToString([]byte(`{"type":"gdch_service_account"}`))
+		_, err := NewGCSStorage(ctx, "bucket", creds)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "unsupported credential type")
+	})
+}
 
 // notFoundGCS returns a GCSStorage pointed at a fake JSON API that answers
 // every request with a 404, the way GCS reports a missing object or bucket.

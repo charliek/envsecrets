@@ -22,33 +22,36 @@ type GCSStorage struct {
 	bucket string
 }
 
-// validateGCSCredentials validates that the decoded credentials are valid JSON
-// with the expected structure for a GCS service account
-func validateGCSCredentials(decoded []byte) error {
+// supportedCredentialTypes maps the "type" field of a credentials JSON file to
+// the typed option the Google client uses to load it. Anything outside this
+// allow-list is rejected before it reaches the client.
+var supportedCredentialTypes = map[string]option.CredentialsType{
+	"service_account":              option.ServiceAccount,
+	"authorized_user":              option.AuthorizedUser,
+	"external_account":             option.ExternalAccount,
+	"impersonated_service_account": option.ImpersonatedServiceAccount,
+}
+
+// validateGCSCredentials checks that the decoded credentials are valid JSON
+// with a supported "type", and returns that type so the client can be told
+// exactly which kind of credential to load.
+func validateGCSCredentials(decoded []byte) (option.CredentialsType, error) {
 	var creds map[string]interface{}
 	if err := json.Unmarshal(decoded, &creds); err != nil {
-		return domain.Errorf(domain.ErrGCSError, "credentials are not valid JSON: %v", err)
+		return "", domain.Errorf(domain.ErrGCSError, "credentials are not valid JSON: %v", err)
 	}
 
-	// Check for expected fields in a service account credential
-	// At minimum, we expect "type" to be present
-	credType, ok := creds["type"].(string)
+	typeName, ok := creds["type"].(string)
 	if !ok {
-		return domain.Errorf(domain.ErrGCSError, "credentials missing 'type' field")
+		return "", domain.Errorf(domain.ErrGCSError, "credentials missing 'type' field")
 	}
 
-	// Validate credential type
-	validTypes := map[string]bool{
-		"service_account":              true,
-		"authorized_user":              true,
-		"external_account":             true,
-		"impersonated_service_account": true,
-	}
-	if !validTypes[credType] {
-		return domain.Errorf(domain.ErrGCSError, "unsupported credential type: %s", credType)
+	credType, ok := supportedCredentialTypes[typeName]
+	if !ok {
+		return "", domain.Errorf(domain.ErrGCSError, "unsupported credential type: %s", typeName)
 	}
 
-	return nil
+	return credType, nil
 }
 
 // NewGCSStorage creates a new GCS storage client
@@ -63,11 +66,14 @@ func NewGCSStorage(ctx context.Context, bucket string, credentials string) (*GCS
 		}
 
 		// Validate JSON structure before passing to GCS client
-		if err := validateGCSCredentials(decoded); err != nil {
+		credType, err := validateGCSCredentials(decoded)
+		if err != nil {
 			return nil, err
 		}
 
-		opts = append(opts, option.WithCredentialsJSON(decoded))
+		// The typed option makes the client refuse a file whose "type" does
+		// not match, instead of loading whatever credential kind it contains.
+		opts = append(opts, option.WithAuthCredentialsJSON(credType, decoded))
 	}
 
 	client, err := storage.NewClient(ctx, opts...)
