@@ -1,6 +1,7 @@
 package git
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -86,7 +87,7 @@ type GoGitRepository struct {
 // NewGoGitRepository opens or creates a git repository at the given path
 func NewGoGitRepository(path string) (*GoGitRepository, error) {
 	repo, err := git.PlainOpen(path)
-	if err == git.ErrRepositoryNotExists {
+	if errors.Is(err, git.ErrRepositoryNotExists) {
 		return &GoGitRepository{path: path, repo: nil}, nil
 	}
 	if err != nil {
@@ -363,7 +364,7 @@ func (r *GoGitRepository) ListFiles() ([]string, error) {
 	ref, err := r.repo.Head()
 	if err != nil {
 		// No commits yet, return empty list
-		if err == plumbing.ErrReferenceNotFound {
+		if errors.Is(err, plumbing.ErrReferenceNotFound) {
 			return nil, nil
 		}
 		return nil, domain.Errorf(domain.ErrGitError, "failed to get HEAD: %v", err)
@@ -478,7 +479,7 @@ func (r *GoGitRepository) Head() (string, error) {
 
 	ref, err := r.repo.Head()
 	if err != nil {
-		if err == plumbing.ErrReferenceNotFound {
+		if errors.Is(err, plumbing.ErrReferenceNotFound) {
 			return "", nil // No commits yet
 		}
 		return "", domain.Errorf(domain.ErrGitError, "failed to get HEAD: %v", err)

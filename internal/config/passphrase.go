@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -72,12 +73,12 @@ func (r *PassphraseResolver) runCommandArgs() (string, error) {
 	cmd.Stderr = &stderr
 
 	if err := cmd.Run(); err != nil {
-		if ctx.Err() == context.DeadlineExceeded {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return "", fmt.Errorf("passphrase command timed out after %v", PassphraseCommandTimeout)
 		}
 		errMsg := strings.TrimSpace(stderr.String())
 		if errMsg != "" {
-			return "", fmt.Errorf("%v: %s", err, errMsg)
+			return "", fmt.Errorf("%w: %s", err, errMsg)
 		}
 		return "", err
 	}

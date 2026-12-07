@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 
 	"cloud.google.com/go/storage"
@@ -103,7 +104,7 @@ func (s *GCSStorage) Download(ctx context.Context, path string) (io.ReadCloser, 
 	obj := s.client.Bucket(s.bucket).Object(path)
 	r, err := obj.NewReader(ctx)
 	if err != nil {
-		if err == storage.ErrObjectNotExist {
+		if errors.Is(err, storage.ErrObjectNotExist) {
 			return nil, domain.Errorf(domain.ErrFileNotFound, "object not found: %s", path)
 		}
 		return nil, domain.Errorf(domain.ErrDownloadFailed, "failed to read from GCS: %v", err)
@@ -118,7 +119,7 @@ func (s *GCSStorage) List(ctx context.Context, prefix string) ([]string, error) 
 	it := s.client.Bucket(s.bucket).Objects(ctx, &storage.Query{Prefix: prefix})
 	for {
 		attrs, err := it.Next()
-		if err == iterator.Done {
+		if errors.Is(err, iterator.Done) {
 			break
 		}
 		if err != nil {
@@ -134,7 +135,7 @@ func (s *GCSStorage) List(ctx context.Context, prefix string) ([]string, error) 
 func (s *GCSStorage) Delete(ctx context.Context, path string) error {
 	obj := s.client.Bucket(s.bucket).Object(path)
 	if err := obj.Delete(ctx); err != nil {
-		if err == storage.ErrObjectNotExist {
+		if errors.Is(err, storage.ErrObjectNotExist) {
 			return nil // Already deleted
 		}
 		return domain.Errorf(domain.ErrGCSError, "failed to delete object: %v", err)
@@ -146,7 +147,7 @@ func (s *GCSStorage) Delete(ctx context.Context, path string) error {
 func (s *GCSStorage) Exists(ctx context.Context, path string) (bool, error) {
 	obj := s.client.Bucket(s.bucket).Object(path)
 	_, err := obj.Attrs(ctx)
-	if err == storage.ErrObjectNotExist {
+	if errors.Is(err, storage.ErrObjectNotExist) {
 		return false, nil
 	}
 	if err != nil {
@@ -163,7 +164,7 @@ func (s *GCSStorage) Close() error {
 // BucketExists checks if the configured bucket exists and is accessible
 func (s *GCSStorage) BucketExists(ctx context.Context) (bool, error) {
 	_, err := s.client.Bucket(s.bucket).Attrs(ctx)
-	if err == storage.ErrBucketNotExist {
+	if errors.Is(err, storage.ErrBucketNotExist) {
 		return false, nil
 	}
 	if err != nil {

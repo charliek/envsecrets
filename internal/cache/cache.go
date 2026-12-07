@@ -585,7 +585,7 @@ func (c *Cache) Validate() CacheHealth {
 	head, err := c.repo.Head()
 	if err != nil {
 		// Empty repo is OK
-		if err != domain.ErrNotInitialized {
+		if !errors.Is(err, domain.ErrNotInitialized) {
 			health.Error = fmt.Errorf("failed to read HEAD: %w", err)
 			return health
 		}
