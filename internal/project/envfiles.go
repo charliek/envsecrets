@@ -2,6 +2,7 @@ package project
 
 import (
 	"bufio"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -189,7 +190,7 @@ func IsTracked(envSecretsPath, filePath string) (bool, error) {
 func AddToTracked(envSecretsPath, filePath string) error {
 	config, err := ParseEnvSecretsFile(envSecretsPath)
 	if err != nil {
-		if err == domain.ErrNoEnvFiles {
+		if errors.Is(err, domain.ErrNoEnvFiles) {
 			config = &domain.EnvSecretsConfig{}
 		} else {
 			return err

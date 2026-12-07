@@ -9,6 +9,9 @@ linters:
     - govet
     - ineffassign
     - misspell
+    # Sentinel errors compared with == break silently when a dependency starts
+    # wrapping them (cloud.google.com/go/storage did between v1.50 and v1.71).
+    - errorlint
   settings:
     errcheck:
       exclude-functions:

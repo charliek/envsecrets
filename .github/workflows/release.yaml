@@ -18,15 +18,18 @@ jobs:
   release:
     name: Build and Release
     runs-on: ubuntu-latest
+    # Runaway backstop, not a budget: a release killed mid-upload is a painful
+    # partial failure to recover from (see RELEASING.md).
+    timeout-minutes: 60
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
@@ -37,7 +40,7 @@ jobs:
       - name: Run Linter
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.14.0
+          version: v2.15.0
 
       # Mint a release-bot App token scoped to charliek/homebrew-tap for
       # GoReleaser's `brews:` step (formula push). The App must be
@@ -61,7 +64,7 @@ jobs:
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@v7
         with:
-          version: latest
+          version: v2.20.5
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
