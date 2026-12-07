@@ -6,7 +6,7 @@ requires-python = ">=3.12"
 
 [dependency-groups]
 docs = [
-    "zensical>=0.0.52",
+    "zensical>=0.1.5",
     "stridelabs-docs-theme",
 ]
 

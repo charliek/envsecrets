@@ -30,8 +30,8 @@ go test -v ./internal/cache -run TestCacheName
 **Not part of `make check`.** The docs site has its own toolchain (uv/Python)
 and its own CI workflows; `make lint` and `make test` do not cover it, and it
 does not need to run for a change that touches neither. Run it for commits
-touching `docs/`, `zensical.toml`, `pyproject.toml`, `uv.lock`, or either docs
-workflow — both workflows trigger on those shared inputs (and each
+touching `docs/`, `zensical.toml`, `pyproject.toml`, `uv.lock`, `.python-version`,
+or either docs workflow — both workflows trigger on those shared inputs (and each
 additionally on its own file), because a dependency or lockfile change can
 break the build just as easily as a content change:
 
